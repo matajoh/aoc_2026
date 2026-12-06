@@ -38,8 +38,10 @@ module Array2D =
 
 
 type Position =
-    { Row: int
-      Column: int }
+    {
+        Row: int
+        Column: int
+    }
 
     static member neighbors8 p =
         let r = Position.row p
@@ -71,19 +73,33 @@ type Position =
     static member column p = p.Column
 
     static member add a b =
-        { Row = a.Row + b.Row
-          Column = a.Column + b.Column }
+        {
+            Row = a.Row + b.Row
+            Column = a.Column + b.Column
+        }
 
     static member sub a b =
-        { Row = a.Row - b.Row
-          Column = a.Column - b.Column }
+        {
+            Row = a.Row - b.Row
+            Column = a.Column - b.Column
+        }
 
     static member div a b =
-        { Row = a.Row / b
-          Column = a.Column / b }
+        {
+            Row = a.Row / b
+            Column = a.Column / b
+        }
 
     static member negate a =
-        { Row = (-a.Row); Column = (-a.Column) }
+        { Row = -a.Row; Column = -a.Column }
+
+    static member rot90 a = { Row = a.Column; Column = -a.Row }
+
+    static member rot180 a = { Row = -a.Row; Column = -a.Column }
+
+    static member rot270 a = { Row = -a.Column; Column = a.Row }
+
+    static member swap a = { Row = a.Column; Column = a.Row }
 
     static member (+)(a, b) = Position.add a b
 
@@ -138,9 +154,11 @@ type Direction =
 
 
 type grid<'a> when 'a: comparison =
-    { Table: Map<Position, 'a>
-      Rows: int
-      Columns: int }
+    {
+        Table: Map<Position, 'a>
+        Rows: int
+        Columns: int
+    }
 
 module Grid =
     let find key grid = Map.find key grid.Table
@@ -156,9 +174,11 @@ module Grid =
     let contains key grid = Map.containsKey key grid.Table
 
     let map mapping grid =
-        { Rows = grid.Rows
-          Columns = grid.Columns
-          Table = Map.map mapping grid.Table }
+        {
+            Rows = grid.Rows
+            Columns = grid.Columns
+            Table = Map.map mapping grid.Table
+        }
 
     let choose mapping grid =
         let choose (k, v) =
@@ -173,9 +193,11 @@ module Grid =
             |> List.choose choose
             |> Map.ofList
 
-        { Rows = grid.Rows
-          Columns = grid.Columns
-          Table = table }
+        {
+            Rows = grid.Rows
+            Columns = grid.Columns
+            Table = table
+        }
 
     let chooseKeys mapping grid =
         let choose (k, v) =
@@ -190,9 +212,11 @@ module Grid =
             |> List.choose choose
             |> Map.ofList
 
-        { Rows = grid.Rows
-          Columns = grid.Columns
-          Table = table }
+        {
+            Rows = grid.Rows
+            Columns = grid.Columns
+            Table = table
+        }
 
     let add k v g = { g with Table = Map.add k v g.Table }
 
@@ -200,13 +224,15 @@ module Grid =
         let f _ x = Set.contains x vals
 
         { grid with
-            Table = Map.filter f grid.Table }
+            Table = Map.filter f grid.Table
+        }
 
     let filterOut (vals: Set<'a>) grid =
         let f _ x = not (Set.contains x vals)
 
         { grid with
-            Table = Map.filter f grid.Table }
+            Table = Map.filter f grid.Table
+        }
 
     let findValue x grid =
         grid.Table |> Map.toList |> List.filter (fun (_, y) -> y = x) |> List.map fst
@@ -229,9 +255,11 @@ module Grid =
     let keys grid = Map.keys grid.Table |> Seq.toList
 
     let create rows columns table =
-        { Rows = rows
-          Columns = columns
-          Table = table }
+        {
+            Rows = rows
+            Columns = columns
+            Table = table
+        }
 
     let table grid = grid.Table
 
@@ -301,10 +329,12 @@ module List =
 
     let selfPairs list =
         let length = List.length list
+
         seq {
-            for i in 0..length-1 do
+            for i in 0 .. length - 1 do
                 let x = list.[i]
-                for j in i+1..length-1 do
+
+                for j in i + 1 .. length - 1 do
                     x, list[j]
         }
 

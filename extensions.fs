@@ -349,3 +349,29 @@ module String =
     let substring (string: String) startIndex length = string.Substring(startIndex, length)
 
     let contains (string: String) (c: char) = string.Contains c
+
+module UnionFind =
+    type t = {
+        parents: int array
+        sizes: int array
+    }
+
+    let create count = {parents=Array.init count id; sizes=Array.create count 1}
+
+    let find t a =
+        let rec f x =
+            let p = t.parents[x]
+            if p = x then
+                x
+            else
+                f p
+        
+        f a
+
+    let unify t a b =
+        let ra = find t a
+        let rb = find t b
+        if ra <> rb then
+            let root, child = if t.sizes[ra] >= t.sizes[rb] then ra, rb else rb, ra
+            t.parents[child] <- root
+            t.sizes[root] <- t.sizes[root] + t.sizes[child]   

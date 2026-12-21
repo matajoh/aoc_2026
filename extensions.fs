@@ -54,15 +54,17 @@ type Position =
                         yield { Row = rr; Column = cc }
         }
 
-    static member neighbors4 p =
-        let r = Position.row p
-        let c = Position.column p
+    static member above p = { p with Row = p.Row - 1 }
+    static member right p = { p with Column = p.Column + 1 }
+    static member below p = { p with Row = p.Row + 1 }
+    static member left p = { p with Column = p.Column - 1 }
 
+    static member neighbors4 p =
         seq {
-            { Row = r - 1; Column = c }
-            { Row = r; Column = c + 1 }
-            { Row = r + 1; Column = c }
-            { Row = r; Column = c - 1 }
+            Position.above p
+            Position.right p
+            Position.below p
+            Position.left p
         }
 
     static member distance a b =
@@ -90,8 +92,7 @@ type Position =
             Column = a.Column / b
         }
 
-    static member negate a =
-        { Row = -a.Row; Column = -a.Column }
+    static member negate a = { Row = -a.Row; Column = -a.Column }
 
     static member rot90 a = { Row = a.Column; Column = -a.Row }
 
@@ -153,14 +154,14 @@ type Direction =
     static member Values = [ North; East; South; West ]
 
 
-type grid<'a> when 'a: comparison =
-    {
-        Table: Map<Position, 'a>
-        Rows: int
-        Columns: int
-    }
-
 module Grid =
+    type t<'a> when 'a: comparison =
+        {
+            Table: Map<Position, 'a>
+            Rows: int
+            Columns: int
+        }
+
     let find key grid = Map.find key grid.Table
 
     let tryFind key grid = Map.tryFind key grid.Table
@@ -263,6 +264,9 @@ module Grid =
 
     let table grid = grid.Table
 
+    let indexOf grid pos = pos.Row * grid.Columns + pos.Column
+
+
 module List =
     let print list =
         List.map
@@ -351,27 +355,36 @@ module String =
     let contains (string: String) (c: char) = string.Contains c
 
 module UnionFind =
-    type t = {
-        parents: int array
-        sizes: int array
-    }
+    type t<'a> when 'a: comparison =
+        {
+            Parents: Map<'a, 'a>
+            Sizes: Map<'a, int>
+        }
 
-    let create count = {parents=Array.init count id; sizes=Array.create count 1}
+    let create values =
+        {
+            Parents = values |> List.map (fun x -> x, x) |> Map.ofList
+            Sizes = values |> List.map (fun x -> x, 1) |> Map.ofList
+        }
 
-    let find t a =
+    let find a t =
         let rec f x =
-            let p = t.parents[x]
-            if p = x then
-                x
-            else
-                f p
-        
+            let p = t.Parents[x]
+            if p = x then x else f p
+
         f a
 
-    let unify t a b =
-        let ra = find t a
-        let rb = find t b
+    let unify a b t =
+        let ra = find a t
+        let rb = find b t
+
         if ra <> rb then
-            let root, child = if t.sizes[ra] >= t.sizes[rb] then ra, rb else rb, ra
-            t.parents[child] <- root
-            t.sizes[root] <- t.sizes[root] + t.sizes[child]   
+            let sa, sb = t.Sizes[ra], t.Sizes[rb]
+            let root, child = if sa >= sb then ra, rb else rb, ra
+
+            {
+                Parents = Map.add child root t.Parents
+                Sizes = Map.add root (sa + sb) t.Sizes
+            }
+        else
+            t

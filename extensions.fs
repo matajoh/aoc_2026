@@ -67,6 +67,11 @@ type Position =
             Position.left p
         }
 
+    static member squaredDistance a b =
+        let dr = a.Row - b.Row
+        let dc = a.Column - b.Column
+        dr*dr + dc*dc
+
     static member distance a b =
         abs (a.Row - b.Row) + abs (a.Column - b.Column)
 

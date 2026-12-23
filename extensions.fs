@@ -37,15 +37,38 @@ module Array2D =
         aT
 
 
-type Position =
-    {
-        Row: int
-        Column: int
-    }
+module Position =
+    type t =
+        {
+            Row: int
+            Column: int
+        }
 
-    static member neighbors8 p =
-        let r = Position.row p
-        let c = Position.column p
+        static member (+)(a, b) =
+            {
+                Row = a.Row + b.Row
+                Column = a.Column + b.Column
+            }
+
+        static member (-)(a, b) =
+            {
+                Row = a.Row - b.Row
+                Column = a.Column - b.Column
+            }
+
+        static member (~-) a = { Row = -a.Row; Column = -a.Column }
+
+        static member (/)(a, b) =
+            {
+                Row = a.Row / b
+                Column = a.Column / b
+            }
+
+    let create r c = { Row = r; Column = c }
+
+    let neighbors8 p =
+        let r = p.Row
+        let c = p.Column
 
         seq {
             for rr in r - 1 .. r + 1 do
@@ -54,66 +77,60 @@ type Position =
                         yield { Row = rr; Column = cc }
         }
 
-    static member above p = { p with Row = p.Row - 1 }
-    static member right p = { p with Column = p.Column + 1 }
-    static member below p = { p with Row = p.Row + 1 }
-    static member left p = { p with Column = p.Column - 1 }
+    let above p = { p with Row = p.Row - 1 }
+    let right p = { p with Column = p.Column + 1 }
+    let below p = { p with Row = p.Row + 1 }
+    let left p = { p with Column = p.Column - 1 }
 
-    static member neighbors4 p =
+    let neighbors4 p =
         seq {
-            Position.above p
-            Position.right p
-            Position.below p
-            Position.left p
+            above p
+            right p
+            below p
+            left p
         }
 
-    static member squaredDistance a b =
+    let squaredDistance a b =
         let dr = a.Row - b.Row
         let dc = a.Column - b.Column
-        dr*dr + dc*dc
+        dr * dr + dc * dc
 
-    static member distance a b =
+    let distance a b =
         abs (a.Row - b.Row) + abs (a.Column - b.Column)
 
-    static member row p = p.Row
+    let row p = p.Row
 
-    static member column p = p.Column
+    let column p = p.Column
 
-    static member add a b =
+    let add a b =
         {
             Row = a.Row + b.Row
             Column = a.Column + b.Column
         }
 
-    static member sub a b =
+    let sub a b =
         {
             Row = a.Row - b.Row
             Column = a.Column - b.Column
         }
 
-    static member div a b =
+    let div a b =
         {
             Row = a.Row / b
             Column = a.Column / b
         }
 
-    static member negate a = { Row = -a.Row; Column = -a.Column }
+    let negate a = { Row = -a.Row; Column = -a.Column }
 
-    static member rot90 a = { Row = a.Column; Column = -a.Row }
+    let rot90 a = { Row = a.Column; Column = -a.Row }
 
-    static member rot180 a = { Row = -a.Row; Column = -a.Column }
+    let rot180 a = { Row = -a.Row; Column = -a.Column }
 
-    static member rot270 a = { Row = -a.Column; Column = a.Row }
+    let rot270 a = { Row = -a.Column; Column = a.Row }
 
-    static member swap a = { Row = a.Column; Column = a.Row }
+    let swap a = { Row = a.Column; Column = a.Row }
 
-    static member (+)(a, b) = Position.add a b
-
-    static member (-)(a, b) = Position.sub a b
-
-    static member (~-)(a) = Position.negate a
-
-    static member (/)(a, b) = Position.div a b
+    let toString a = sprintf "%d,%d" a.Row a.Column
 
 
 type Direction =
@@ -136,24 +153,31 @@ type Direction =
         | South -> East
         | East -> North
 
-    static member move n p d =
+    static member move n (p: Position.t) d =
         match d with
         | North -> { p with Row = p.Row - n }
         | East -> { p with Column = p.Column + n }
         | South -> { p with Row = p.Row + n }
         | West -> { p with Column = p.Column - n }
+    
+    static member opposite d =
+        match d with
+        | North -> South
+        | East -> West
+        | South -> North
+        | West -> East
 
     static member next = Direction.move 1
 
-    static member numTurns a b =
-        let toInt d =
-            match d with
-            | North -> 0
-            | East -> 1
-            | South -> 2
-            | West -> 3
+    static member index =
+        function
+        | North -> 0
+        | East -> 1
+        | South -> 2
+        | West -> 3
 
-        let diff = abs (toInt a - toInt b)
+    static member numTurns a b =
+        let diff = abs (Direction.index a - Direction.index b)
         if diff = 3 then 1 else diff
 
     static member Values = [ North; East; South; West ]
@@ -162,7 +186,7 @@ type Direction =
 module Grid =
     type t<'a> when 'a: comparison =
         {
-            Table: Map<Position, 'a>
+            Table: Map<Position.t, 'a>
             Rows: int
             Columns: int
         }
@@ -255,7 +279,7 @@ module Grid =
         |> List.groupBy (fst >> Position.column)
         |> List.map (fun (c, xs) -> c, (xs |> List.map (fun (p, x) -> Position.row p, x)))
 
-    let isInside grid p =
+    let isInside grid (p: Position.t) =
         not (p.Row < 0 || p.Row >= grid.Rows || p.Column < 0 || p.Column >= grid.Columns)
 
     let keys grid = Map.keys grid.Table |> Seq.toList
@@ -269,7 +293,7 @@ module Grid =
 
     let table grid = grid.Table
 
-    let indexOf grid pos = pos.Row * grid.Columns + pos.Column
+    let indexOf grid (pos: Position.t) = pos.Row * grid.Columns + pos.Column
 
 
 module List =
@@ -323,7 +347,7 @@ module List =
             list
             |> List.map (Seq.indexed >> Seq.toList)
             |> List.indexed
-            |> List.collect (fun (r, xs) -> xs |> List.map (fun (c, x) -> { Row = r; Column = c }, x))
+            |> List.collect (fun (r, xs) -> xs |> List.map (fun (c, x) -> Position.create r c, x))
             |> Map.ofList
 
         Grid.create rows columns table

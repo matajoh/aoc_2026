@@ -28,7 +28,9 @@ let ofChar =
 
 let printTime board =
     let traceTime pos trace =
-        let positionFactor = 1L + int64 pos.Row + int64 pos.Column * 1000L
+        let row = Position.row pos |> int64
+        let col = Position.column pos |> int64
+        let positionFactor = 1L + row + col * 1000L
 
         match trace with
         | Vertical -> positionFactor * 2L
@@ -132,7 +134,7 @@ module CircuitBoard =
     type t =
         {
             Traces: Grid.t<trace>
-            Damaged: Position list
+            Damaged: Position.t list
         }
 
     let tracesAt pos t =

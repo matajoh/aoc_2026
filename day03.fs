@@ -3,10 +3,10 @@ module Day03
 open System.IO
 open Extensions
 
-type Square = (Position * Position * Position * Position)
+type Square = (Position.t * Position.t * Position.t * Position.t)
 
-let countSquares trees count (p0, p1) =
-    let diff = {Row = p1.Column - p0.Column; Column = p0.Row - p1.Row}
+let countSquares trees count (p0: Position.t, p1: Position.t) =
+    let diff = Position.create (p1.Column - p0.Column) (p0.Row - p1.Row)
     if diff.Row <= 0 then
         count
     else

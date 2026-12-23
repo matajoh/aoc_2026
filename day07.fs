@@ -10,8 +10,8 @@ let pattern =
 
 
 type Relation =
-    | Absolute of string * Position
-    | Relative of string * Position * string
+    | Absolute of string * Position.t
+    | Relative of string * Position.t * string
     | Between of string * string * string
 
 let parseInstruction line =
@@ -88,17 +88,11 @@ let solve relationMap query =
 
     let solved = Matrix.gaussElimination 2 system
     let toInt = Rational.toInt >> Option.get >> int
+    Position.create (Matrix.get solved 0 xc |> toInt) (Matrix.get solved 0 yc |> toInt)
 
-    {
-        Row = Matrix.get solved 0 xc |> toInt
-        Column = Matrix.get solved 0 yc |> toInt
-    }
+let part1 relationMap = solve relationMap "SHOVEL" |> Position.toString
 
-let toString p = sprintf "%d,%d" p.Row p.Column
-
-let part1 relationMap = solve relationMap "SHOVEL" |> toString
-
-let part2 relationMap = solve relationMap "X" |> toString
+let part2 relationMap = solve relationMap "X" |> Position.toString
 
 let run =
     printfn "== Day 07 =="

@@ -22,8 +22,8 @@ let tileOfChar =
 type Region =
     {
         Tiles: Grid.t<tile>
-        Robots: Position list
-        Shelters: Position list
+        Robots: Position.t list
+        Shelters: Position.t list
     }
 
 let parseRegions path =
@@ -50,7 +50,7 @@ let parseRegions path =
     File.ReadLines path |> Seq.toList |> f [] [] |> List.rev
 
 let regionMove region =
-    let cache = new Dictionary<Position * Direction, Position>()
+    let cache = new Dictionary<Position.t * Direction, Position.t>()
 
     let f p d =
         if cache.ContainsKey(p, d) then
@@ -68,7 +68,7 @@ let regionMove region =
     f
 
 let mazeDistance region =
-    let cache = new Dictionary<Position * Position, int>()
+    let cache = new Dictionary<Position.t * Position.t, int>()
     let move = regionMove region
 
     let rec bfs goal distance frontier =

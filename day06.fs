@@ -76,12 +76,12 @@ let assemble (edges: Map<int, Set<int>>) =
         let d0 = Map.find i distances0
         let d1 = Map.find i distances1
         let r = (d0 + d1 - size + 1) / 2
-        { Row = r; Column = d0 - r })
+        Position.create r (d0 - r))
 
 
 let part1 positions =
     let size = findRoot (Map.count positions)
-    let center = { Row = size / 2; Column = size / 2 }
+    let center = Position.create (size / 2) (size / 2)
 
     positions
     |> Map.toSeq
@@ -93,9 +93,9 @@ let AlignIndex = [ 1; 2; 3 ]
 
 let AlignTarget =
     [
-        { Row = 47; Column = 30 }
-        { Row = 29; Column = 59 }
-        { Row = 56; Column = 35 }
+        Position.create 47 30
+        Position.create 29 59
+        Position.create 56 35
     ]
 
 let isAligned ps =

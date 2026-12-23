@@ -4,36 +4,43 @@ open System
 
 
 module private State =
-    type t<'S> when 'S: comparison = { 
-        Queue: Set<int * 'S>
-        GScore: Map<'S, int>
-        CameFrom: Map<'S, 'S list> }
+    type t<'S, 'D> when 'S: comparison and 'D: comparison =
+        {
+            Queue: Set<'D * 'S>
+            GScore: Map<'S, 'D>
+            CameFrom: Map<'S, 'S list>
+        }
 
     let queue s = s.Queue
 
-    let create s =
-        { Queue = Set.singleton (0, s)
-          GScore = Map.ofList [ s, 0 ]
-          CameFrom = Map.empty }
+    let create zero s =
+        {
+            Queue = Set.singleton (zero, s)
+            GScore = Map.ofList [ s, zero ]
+            CameFrom = Map.empty
+        }
 
     let addNeighbor x y gs fs s =
         { s with
             Queue = Set.add (fs, y) s.Queue
             GScore = Map.add y gs s.GScore
-            CameFrom = Map.add y [ x ] s.CameFrom }
+            CameFrom = Map.add y [ x ] s.CameFrom
+        }
 
     let addAlternatePath x y s =
         let xs = Map.find y s.CameFrom
 
         { s with
-            CameFrom = Map.add y (x :: xs) s.CameFrom }
+            CameFrom = Map.add y (x :: xs) s.CameFrom
+        }
 
     let dequeue state =
         let x = Set.minElement state.Queue
 
         x,
         { state with
-            Queue = Set.remove x state.Queue }
+            Queue = Set.remove x state.Queue
+        }
 
     let gscore x state = Map.find x state.GScore
 
@@ -47,21 +54,32 @@ module private State =
 
 
 module AStar =
-    type t<'S> when 'S: comparison = { 
-        Distance: 'S -> 'S -> int
-        Heuristic: 'S -> int
-        Neighbors: 'S -> 'S seq
-        Goal: 'S -> bool }
+    type t<'S, 'D> =
+        {
+            Distance: 'S -> 'S -> 'D
+            Heuristic: 'S -> 'D
+            Neighbors: 'S -> 'S seq
+            Goal: 'S -> bool
+            Zero: 'D
+            Add: 'D -> 'D -> 'D
+        }
 
-    let create distance heuristic neighbors goal =
-        {Distance=distance; Heuristic=heuristic; Neighbors=neighbors; Goal=goal}
+    let inline create distance heuristic neighbors goal =
+        {
+            Distance = distance
+            Heuristic = heuristic
+            Neighbors = neighbors
+            Goal = goal
+            Zero = LanguagePrimitives.GenericZero
+            Add = (+)
+        }
 
     let findMinPaths start astar =
         let addNeighbors x xGS s y =
-            let yGS = xGS + astar.Distance x y
+            let yGS = astar.Add xGS (astar.Distance x y)
 
             let addNeighbor () =
-                let yFS = yGS + astar.Heuristic y
+                let yFS = astar.Add yGS (astar.Heuristic y)
                 State.addNeighbor x y yGS yFS s
 
             match Map.tryFind y s.GScore with
@@ -82,7 +100,7 @@ module AStar =
                 else
                     astar.Neighbors x |> Seq.fold (addNeighbors x gs) s' |> f
 
-        State.create start |> f
+        State.create astar.Zero start |> f
 
     let tryFindMinPath start astar = Seq.tryHead (findMinPaths start astar)
 
@@ -93,9 +111,11 @@ module AStar =
 
 
 type prefixTreeNode =
-    { Children: Map<char, prefixTreeNode>
-      Prefix: string
-      IsLeaf: bool }
+    {
+        Children: Map<char, prefixTreeNode>
+        Prefix: string
+        IsLeaf: bool
+    }
 
 
 module PrefixTree =
@@ -119,26 +139,32 @@ module PrefixTree =
                 |> List.map (fun (c, group) -> (c, f (c :: p) (group |> List.map List.tail)))
                 |> Map.ofList
 
-            { Children = children
-              Prefix = p |> List.rev |> List.toArray |> String
-              IsLeaf = List.exists List.isEmpty s }
+            {
+                Children = children
+                Prefix = p |> List.rev |> List.toArray |> String
+                IsLeaf = List.exists List.isEmpty s
+            }
 
         f [] strings
 
 
 type kdTree<'p> =
-    { Distance: 'p -> 'p -> int
-      Select: int -> 'p -> int
-      MaxDimension: int
-      MaxPerNode: int }
+    {
+        Distance: 'p -> 'p -> int
+        Select: int -> 'p -> int
+        MaxDimension: int
+        MaxPerNode: int
+    }
 
 
 type kdTreeNode<'p> =
-    { Left: Option<kdTreeNode<'p>>
-      Right: Option<kdTreeNode<'p>>
-      Dimension: int
-      Split: int
-      Points: 'p list }
+    {
+        Left: Option<kdTreeNode<'p>>
+        Right: Option<kdTreeNode<'p>>
+        Dimension: int
+        Split: int
+        Points: 'p list
+    }
 
 
 module KDTree =
@@ -150,11 +176,13 @@ module KDTree =
             | [] -> None
             | _ when List.length points < kdtree.MaxPerNode ->
                 Some
-                    { Left = None
-                      Right = None
-                      Dimension = (-1)
-                      Split = 0
-                      Points = points }
+                    {
+                        Left = None
+                        Right = None
+                        Dimension = (-1)
+                        Split = 0
+                        Points = points
+                    }
             | _ ->
                 let d, _, s =
                     seq {
@@ -168,11 +196,13 @@ module KDTree =
                 let right = points |> List.filter (fun p -> kdtree.Select d p >= s) |> f
 
                 Some
-                    { Left = left
-                      Right = right
-                      Dimension = d
-                      Split = s
-                      Points = [] }
+                    {
+                        Left = left
+                        Right = right
+                        Dimension = d
+                        Split = s
+                        Points = []
+                    }
 
         f points |> Option.get
 
@@ -202,14 +232,18 @@ module KDTree =
 
 
 type graphNode =
-    { Index: int
-      Name: string
-      Degree: int }
+    {
+        Index: int
+        Name: string
+        Degree: int
+    }
 
 
 type graph =
-    { Nodes: graphNode array
-      Edges: Set<int> array }
+    {
+        Nodes: graphNode array
+        Edges: Set<int> array
+    }
 
 
 module Graph =
@@ -260,9 +294,11 @@ module Graph =
             |> Seq.toList
             |> Seq.sortBy snd
             |> Seq.map (fun (n, i) ->
-                { Name = n
-                  Index = i
-                  Degree = degree.[i] })
+                {
+                    Name = n
+                    Index = i
+                    Degree = degree.[i]
+                })
             |> Seq.toArray
 
         let edgeLookup =
@@ -318,3 +354,83 @@ module Graph =
             }
 
         bronKerbosch3 g
+
+
+module Dijkstra =
+    open System.Collections.Generic
+
+    type t<'S, 'D> when 'S: comparison and 'D: comparison =
+        {
+            Neighbors: 'S -> 'S seq
+            Weight: 'S -> 'S -> 'D
+            IsGoal: 'S -> bool
+            Zero: 'D
+            Add: 'D -> 'D -> 'D
+        }
+
+    let inline create neighbors weight isGoal =
+        {
+            Neighbors = neighbors
+            Weight = weight
+            IsGoal = isGoal
+            Zero = LanguagePrimitives.GenericZero
+            Add = (+)
+        }
+
+    let computePaths start t =
+        let priorityQueue = new PriorityQueue<'S, 'D>()
+        priorityQueue.Enqueue(start, t.Zero)
+
+        let rec f (distances: Map<'S, 'D>, previous: Map<'S, 'S>) =
+            match priorityQueue.TryDequeue() with
+            | false, _, _ -> distances, previous
+            | true, u, d ->
+                match Map.tryFind u distances with
+                | Some d' when d' < d -> f (distances, previous)
+                | _ ->
+                    if t.IsGoal u then
+                        distances, previous
+                    else
+                        t.Neighbors u
+                        |> Seq.fold
+                            (fun (dist, prev) n ->
+                                let alt = t.Add d (t.Weight u n)
+
+                                match Map.tryFind n dist with
+                                | Some a when a < alt -> dist, prev
+                                | _ ->
+                                    priorityQueue.Enqueue(n, alt)
+                                    Map.add n alt dist, Map.add n u previous)
+                            (distances, previous)
+                        |> f
+
+        f (Map.ofList [ (start, t.Zero) ], Map.empty)
+
+    let computeDistances start t =
+        let priorityQueue = new PriorityQueue<'S, 'D>()
+        priorityQueue.Enqueue(start, t.Zero)
+
+        let rec f distances : Map<'S, 'D> =
+            match priorityQueue.TryDequeue() with
+            | false, _, _ -> distances
+            | true, u, d ->
+                match Map.tryFind u distances with
+                | Some d' when d' < d -> f distances
+                | _ ->
+                    if t.IsGoal u then
+                        distances
+                    else
+                        t.Neighbors u
+                        |> Seq.fold
+                            (fun dist n ->
+                                let alt = t.Add d (t.Weight u n)
+
+                                match Map.tryFind n dist with
+                                | Some a when a <= alt -> dist
+                                | _ ->
+                                    priorityQueue.Enqueue(n, alt)
+                                    Map.add n alt dist)
+                            distances
+                        |> f
+
+        f (Map.ofList [ (start, t.Zero) ])

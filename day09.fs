@@ -27,9 +27,9 @@ let ofChar =
 
 
 let printTime board =
-    let traceTime pos trace =
-        let row = Position.row pos |> int64
-        let col = Position.column pos |> int64
+    let traceTime r c trace =
+        let row = int64 r
+        let col = int64 c
         let positionFactor = 1L + row + col * 1000L
 
         match trace with
@@ -41,7 +41,9 @@ let printTime board =
         | AboveLeft -> positionFactor * 13L
         | _ -> 0L
 
-    board |> Grid.map traceTime |> Grid.table |> Map.values |> Seq.sum
+    Array2D.rowColumnIndices board
+    |> Seq.map (fun (r, c) -> traceTime r c (Array2D.get board r c))
+    |> Seq.sum
 
 type neighbor =
     | Above
@@ -51,14 +53,14 @@ type neighbor =
 
 let connects strict needed =
     function
-    | Some Damaged -> not strict
-    | Some Vertical -> needed = Above || needed = Below
-    | Some Horizontal -> needed = Left || needed = Right
-    | Some BelowRight -> needed = Below || needed = Right
-    | Some BelowLeft -> needed = Below || needed = Left
-    | Some AboveRight -> needed = Above || needed = Right
-    | Some AboveLeft -> needed = Above || needed = Left
-    | _ -> false
+    | Damaged -> not strict
+    | Vertical -> needed = Above || needed = Below
+    | Horizontal -> needed = Left || needed = Right
+    | BelowRight -> needed = Below || needed = Right
+    | BelowLeft -> needed = Below || needed = Left
+    | AboveRight -> needed = Above || needed = Right
+    | AboveLeft -> needed = Above || needed = Left
+    | Obstruction -> false
 
 let neighborOffsets =
     [
@@ -68,10 +70,16 @@ let neighborOffsets =
         Left, Right, Position.left
     ]
 
+let traceOrObstruction traces p =
+    if Array2D.containsPos traces p then
+        Array2D.getPos traces p
+    else
+        Obstruction
+
 let neighborsOf strict pos traces =
     neighborOffsets
     |> List.choose (fun (dir, needed, step) ->
-        if Grid.tryFind (step pos) traces |> connects strict needed then
+        if traceOrObstruction traces (step pos) |> connects strict needed then
             Some dir
         else
             None)
@@ -90,7 +98,7 @@ let traceFor (a, b) =
     | _ -> failwith "Invalid args"
 
 let deduceTraceAtPosition traces pos =
-    let trace = Grid.find pos traces
+    let trace = Array2D.getPos traces pos
 
     if trace <> Damaged then
         pos, None
@@ -102,39 +110,44 @@ let deduceTraceAtPosition traces pos =
             | [ a; b ] -> pos, traceFor (a, b)
             | _ -> pos, None
 
-let deduce positions traces =
-    let rec f positions t =
+let deduce traces positions =
+    let rec f positions =
         let deductable, remaining =
             positions
-            |> List.map (deduceTraceAtPosition t)
+            |> List.map (deduceTraceAtPosition traces)
             |> List.partition (fun (_, t) -> Option.isSome t)
 
         if List.isEmpty deductable then
-            t, List.map fst remaining
+            List.map fst remaining
         else
-            deductable
-            |> List.fold (fun acc (p, t) -> Grid.add p (Option.get t) acc) t
-            |> f (List.map fst remaining)
+            deductable |> List.iter (fun (p, t) -> Array2D.setPos traces p (Option.get t))
+            f (List.map fst remaining)
 
-    f positions traces
+    f positions
 
 let setup traces =
     let damaged =
-        Grid.table traces
-        |> Map.filter (fun _ t -> t = Damaged)
-        |> Map.keys
+        Array2D.rowColumnIndices traces
+        |> Seq.choose (fun (r, c) ->
+            if Array2D.get traces r c = Damaged then
+                Some(Position.create r c)
+            else
+                None)
         |> Seq.toList
 
-    traces |> deduce damaged
+    deduce traces damaged
 
 
 let part1 = printTime
 
 module CircuitBoard =
+    open System.Collections.Generic
+
     type t =
         {
-            Traces: Grid.t<trace>
+            Traces: trace array2d
             Damaged: Position.t list
+            Count: int
         }
 
     let tracesAt pos t =
@@ -153,9 +166,9 @@ module CircuitBoard =
             // no valid traces
             []
 
-    let validateConnected connected traces =
+    let validateConnected circuit traces connected =
         let rec f start remaining count prev p =
-            let trace = Grid.find p traces
+            let trace = traceOrObstruction traces p
 
             if trace = Damaged then
                 if Set.isEmpty remaining then
@@ -177,41 +190,48 @@ module CircuitBoard =
                 let next = if p1 = prev then p2 else p1
 
                 if next = start then
-                    if count < Grid.count traces then None else Some traces
+                    if count < circuit then None else Some traces
                 else
                     f start (Set.remove p remaining) (count + 1) p next
 
-        let deduced = List.filter (fun p -> Grid.find p traces <> Damaged) connected
+        let deduced =
+            List.filter (fun p -> traceOrObstruction traces p <> Damaged) connected
+
         let start = List.head deduced
         f start (Set.ofList deduced) 1 start start
 
-    let place traces pos trace =
-        let rec f connected frontier =
-            match frontier with
-            | [] -> connected
-            | x :: xs when not (Grid.contains x traces) -> f connected xs
-            | x :: xs when Grid.find x traces <> Damaged -> f connected xs
-            | x :: xs when Set.contains x connected -> f connected xs
-            | x :: xs -> f (Set.add x connected) (List.ofSeq (Position.neighbors4 x) @ xs)
-
-        let connected = f Set.empty [ pos ] |> Set.toList
-
-        traces
-        |> Grid.add pos trace
-        |> deduce connected
-        |> fst
-        |> validateConnected connected
+    let place t connected pos trace =
+        let traces = Array2D.copy t.Traces
+        Array2D.setPos traces pos trace
+        deduce traces connected |> ignore
+        validateConnected t.Count traces connected
 
     let isComplete t = List.length t.Damaged = 0
 
     let next t =
+        let rec f (connected: HashSet<Position.t>) frontier =
+            match frontier with
+            | [] -> connected
+            | x :: xs ->
+                match traceOrObstruction t.Traces x with
+                | Obstruction -> f connected xs
+                | Damaged ->
+                    if connected.Add x then
+                        f connected (List.ofSeq (Position.neighbors4 x) @ xs)
+                    else
+                        f connected xs
+                | _ -> f connected xs
+
         match t.Damaged with
         | [] -> []
-        | x :: xs when Grid.find x t.Traces <> Damaged -> [ { t with Damaged = xs } ]
+        | x :: xs when traceOrObstruction t.Traces x <> Damaged -> [ { t with Damaged = xs } ]
         | x :: xs ->
+
+            let connected = f (new HashSet<Position.t>()) [ x ] |> Seq.toList
+
             tracesAt x t
-            |> List.choose (place t.Traces x)
-            |> List.map (fun traces -> { Traces = traces; Damaged = xs })
+            |> List.choose (place t connected x)
+            |> List.map (fun traces -> { t with Traces = traces; Damaged = xs })
 
     let complete t =
         let rec f frontier =
@@ -222,7 +242,12 @@ module CircuitBoard =
 
         f [ t ]
 
-    let create traces damaged = { Traces = traces; Damaged = damaged }
+    let create traces damaged =
+        {
+            Traces = traces
+            Damaged = damaged
+            Count = Array2D.count traces (fun t -> t <> Obstruction)
+        }
 
     let traces t = t.Traces
 
@@ -235,13 +260,12 @@ let part2 traces damaged =
 let run =
     printfn "== Day 09 =="
 
-    let traces, damaged =
+    let traces =
         File.ReadAllLines "inputs/day09.txt"
-        |> Seq.map (fun line -> line |> Seq.map ofChar |> Seq.toList)
         |> Seq.toList
-        |> List.toGrid
-        |> Grid.filterOut (Set.singleton Obstruction)
-        |> setup
+        |> List.toArray Obstruction ofChar
+
+    let damaged = setup traces
 
     printfn "Part 1: %d" (part1 traces)
     printfn "Part 2: %d" (part2 traces damaged)

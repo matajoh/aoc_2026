@@ -3,6 +3,8 @@ module Day05
 open System.IO
 
 module FancyMicrowave =
+    open System.Collections.Generic
+
     type Button =
         | Append of char
         | Multiply of int
@@ -76,19 +78,24 @@ module FancyMicrowave =
                 }
 
     let explore maxPresses t =
-        let rec f explored frontier =
-            match frontier with
-            | [] -> explored |> Seq.map int
-            | m :: ms when Set.contains m.Display explored -> f explored ms
-            | m :: ms ->
-                let e' = Set.add m.Display explored
+        let explored = new HashSet<string>()
+        let queue = new Queue<t>()
 
-                if m.NumPresses = maxPresses then
-                    f e' ms
-                else
-                    t.Buttons |> List.choose (press m) |> List.append ms |> f e'
+        let rec f () =
+            match queue.TryDequeue() with
+            | false, _ -> explored |> Seq.map int
+            | true, m ->
+                if m.NumPresses < maxPresses then
+                    t.Buttons
+                    |> Seq.choose (press m)
+                    |> Seq.iter (fun m' ->
+                        if explored.Add m'.Display then
+                            queue.Enqueue m')
 
-        f Set.empty [ t ]
+                f ()
+
+        queue.Enqueue t
+        f ()
 
 
 let part1 t = FancyMicrowave.explore 3 t |> Seq.sum

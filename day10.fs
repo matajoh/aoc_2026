@@ -50,44 +50,57 @@ let parseRegions path =
     File.ReadLines path |> Seq.toList |> f [] [] |> List.rev
 
 let regionMove region =
-    let cache = new Dictionary<Position.t * Direction, Position.t>()
+    let cache = new Dictionary<Direction, Position.t array2d>()
 
-    let f p d =
-        if cache.ContainsKey(p, d) then
-            cache[p, d]
-        else
+    let rows = Grid.rows region.Tiles
+    let columns = Grid.columns region.Tiles
+
+    for d in Direction.Values do
+        let moves = Array2D.create rows columns (Position.create -1 -1)
+
+        Array2D.rowColumnIndices moves
+        |> Seq.iter (fun (r, c) ->
+            let p = Position.create r c
             let p' = Direction.move 1 p d
 
             if Grid.contains p' region.Tiles then
-                cache.Add((p, d), p')
-                p'
+                Array2D.set moves r c p'
             else
-                cache.Add((p, d), p)
-                p
+                Array2D.set moves r c p)
 
+        cache.Add(d, moves)
+
+    let f p d = Array2D.getPos cache[d] p
     f
 
 let mazeDistance region =
-    let cache = new Dictionary<Position.t * Position.t, int>()
+    let cache = new Dictionary<Position.t, int array2d>()
     let move = regionMove region
 
-    let rec bfs goal distance frontier =
+    let rec bfs distances distance frontier =
         if List.isEmpty frontier then
             ()
         else
             frontier
             |> List.collect (fun p ->
-                if not (cache.ContainsKey(p, goal)) then
-                    cache.Add((p, goal), distance)
+                let d = Array2D.getPos distances p
+
+                if d < 0 || distance < d then
+                    Array2D.setPos distances p distance
                     Direction.Values |> List.map (move p)
                 else
                     [])
-            |> bfs goal (distance + 1)
+            |> bfs distances (distance + 1)
+
+    let rows = Grid.rows region.Tiles
+    let columns = Grid.columns region.Tiles
 
     for shelter in region.Shelters do
-        bfs shelter 0 [ shelter ]
+        let distances = Array2D.create rows columns -1
+        bfs distances 0 [ shelter ]
+        cache.Add(shelter, distances)
 
-    let f a b = cache[(a, b)]
+    let f a b = Array2D.getPos cache[b] a
 
     f
 
@@ -127,13 +140,12 @@ let findMinBroadcastInstructions region =
     let goal robots = robots = region.Shelters
 
     AStar.create distance heuristic neighbors goal
-    |> AStar.findMinPath region.Robots
-    |> List.tail
-    |> List.length
+    |> AStar.findMinCost region.Robots
 
 let part2 regions =
     regions
-    |> Seq.map findMinBroadcastInstructions
+    |> Array.ofSeq
+    |> Array.Parallel.map findMinBroadcastInstructions
     |> Seq.fold (fun acc i -> acc * int64 i) 1L
 
 let run =

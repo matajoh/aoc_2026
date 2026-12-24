@@ -1,28 +1,25 @@
 module Algorithms
 
 open System
+open System.Collections.Generic
 
 
 module private State =
     type t<'S, 'D> when 'S: comparison and 'D: comparison =
         {
-            Queue: Set<'D * 'S>
             GScore: Map<'S, 'D>
             CameFrom: Map<'S, 'S list>
         }
 
-    let queue s = s.Queue
 
     let create zero s =
         {
-            Queue = Set.singleton (zero, s)
-            GScore = Map.ofList [ s, zero ]
+            GScore = Map.ofList [ (s, zero) ]
             CameFrom = Map.empty
         }
 
     let addNeighbor x y gs fs s =
         { s with
-            Queue = Set.add (fs, y) s.Queue
             GScore = Map.add y gs s.GScore
             CameFrom = Map.add y [ x ] s.CameFrom
         }
@@ -32,14 +29,6 @@ module private State =
 
         { s with
             CameFrom = Map.add y (x :: xs) s.CameFrom
-        }
-
-    let dequeue state =
-        let x = Set.minElement state.Queue
-
-        x,
-        { state with
-            Queue = Set.remove x state.Queue
         }
 
     let gscore x state = Map.find x state.GScore
@@ -59,7 +48,7 @@ module AStar =
             Distance: 'S -> 'S -> 'D
             Heuristic: 'S -> 'D
             Neighbors: 'S -> 'S seq
-            Goal: 'S -> bool
+            IsGoal: 'S -> bool
             Zero: 'D
             Add: 'D -> 'D -> 'D
         }
@@ -69,44 +58,90 @@ module AStar =
             Distance = distance
             Heuristic = heuristic
             Neighbors = neighbors
-            Goal = goal
+            IsGoal = goal
             Zero = LanguagePrimitives.GenericZero
             Add = (+)
         }
 
-    let findMinPaths start astar =
-        let addNeighbors x xGS s y =
-            let yGS = astar.Add xGS (astar.Distance x y)
+    let tryFindMinPath start astar =
+        let queue = new PriorityQueue<'S, 'D>()
+        let gScore = new Dictionary<'S, 'D>()
+        let cameFrom = new Dictionary<'S, 'S>()
+        let closed = new HashSet<'S>()
 
-            let addNeighbor () =
-                let yFS = astar.Add yGS (astar.Heuristic y)
-                State.addNeighbor x y yGS yFS s
+        let rec reconstructPath path current =
+            match cameFrom.TryGetValue current with
+            | false, _ -> current :: path
+            | true, x -> reconstructPath (current :: path) x
 
-            match Map.tryFind y s.GScore with
-            | None -> addNeighbor ()
-            | Some gs when yGS < gs -> addNeighbor ()
-            | Some gs when yGS = gs -> State.addAlternatePath x y s
-            | _ -> s
+        queue.Enqueue(start, astar.Heuristic start)
+        gScore.Add(start, astar.Zero)
 
-        let rec f s =
-            if Set.isEmpty (State.queue s) then
-                Seq.empty
-            else
-                let (_, x), s' = State.dequeue s
-                let gs = State.gscore x s
-
-                if astar.Goal x then
-                    State.reconstructPaths x s
+        let rec f () =
+            match queue.TryDequeue() with
+            | false, _, _ -> None
+            | true, x, _ when closed.Contains x -> f ()
+            | true, x, _ ->
+                if astar.IsGoal x then
+                    reconstructPath [] x |> Some
                 else
-                    astar.Neighbors x |> Seq.fold (addNeighbors x gs) s' |> f
+                    let gs = gScore[x]
 
-        State.create astar.Zero start |> f
+                    astar.Neighbors x
+                    |> Seq.iter (fun n ->
+                        let tentativeG = astar.Add gs (astar.Distance x n)
 
-    let tryFindMinPath start astar = Seq.tryHead (findMinPaths start astar)
+                        match gScore.TryGetValue n with
+                        | true, g when g <= tentativeG -> ()
+                        | _ ->
+                            gScore[n] <- tentativeG
+                            cameFrom[n] <- x
+                            queue.Enqueue(n, astar.Add tentativeG (astar.Heuristic n)))
+
+                    f ()
+
+        f ()
+
+    let tryFindMinCost start astar =
+        let queue = new PriorityQueue<'S, 'D>()
+        let gScore = new Dictionary<'S, 'D>()
+        let closed = new HashSet<'S>()
+
+        queue.Enqueue(start, astar.Heuristic start)
+        gScore.Add(start, astar.Zero)
+
+        let rec f () =
+            match queue.TryDequeue() with
+            | false, _, _ -> None
+            | true, x, _ when closed.Contains x -> f ()
+            | true, x, _ ->
+                let gs = gScore[x]
+
+                if astar.IsGoal x then
+                    Some gs
+                else
+                    astar.Neighbors x
+                    |> Seq.iter (fun n ->
+                        let tentativeG = astar.Add gs (astar.Distance x n)
+
+                        match gScore.TryGetValue n with
+                        | true, g when g <= tentativeG -> ()
+                        | _ ->
+                            gScore[n] <- tentativeG
+                            queue.Enqueue(n, astar.Add tentativeG (astar.Heuristic n)))
+
+                    f ()
+
+        f ()
 
     let findMinPath start astar =
         match tryFindMinPath start astar with
         | Some path -> path
+        | None -> failwith "Unable to find path to goal"
+
+    let findMinCost start astar =
+        match tryFindMinCost start astar with
+        | Some cost -> cost
         | None -> failwith "Unable to find path to goal"
 
 
@@ -357,8 +392,6 @@ module Graph =
 
 
 module Dijkstra =
-    open System.Collections.Generic
-
     type t<'S, 'D> when 'S: comparison and 'D: comparison =
         {
             Neighbors: 'S -> 'S seq

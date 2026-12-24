@@ -2,41 +2,6 @@ module Extensions
 
 open System
 
-module Array2D =
-    let tryGet a (r, c) =
-        let rows = Array2D.length1 a
-        let cols = Array2D.length2 a
-
-        if r < 0 || r >= rows || c < 0 || c >= cols then
-            None
-        else
-            Some(Array2D.get a r c)
-
-    let rowColumnIndices a =
-        seq {
-            for r in 0 .. Array2D.length1 a - 1 do
-                for c in 0 .. Array2D.length2 a - 1 do
-                    yield r, c
-        }
-
-    let toStrings a =
-        seq {
-            for r in 0 .. Array2D.length1 a - 1 do
-                yield String a.[r, 0..]
-        }
-
-    let transpose a =
-        let rows = Array2D.length1 a
-        let cols = Array2D.length2 a
-        let aT = Array2D.create cols rows (Array2D.get a 0 0)
-
-        for r in 0 .. rows - 1 do
-            for c in 0 .. cols - 1 do
-                Array2D.set aT c r (Array2D.get a r c)
-
-        aT
-
-
 module Position =
     type t =
         {
@@ -133,6 +98,56 @@ module Position =
     let toString a = sprintf "%d,%d" a.Row a.Column
 
 
+module Array2D =
+    let contains a r c =
+        let rows = Array2D.length1 a
+        let cols = Array2D.length2 a
+        r >= 0 && r < rows && c >= 0 && c < cols
+
+    let tryGet a (r, c) =
+        if contains a r c then Some(Array2D.get a r c) else None
+
+    let containsPos a p =
+        contains a (Position.row p) (Position.column p)
+
+    let getPos a p =
+        Array2D.get a (Position.row p) (Position.column p)
+
+    let tryGetPos a p =
+        if containsPos a p then Some(getPos a p) else None
+
+    let setPos a p v =
+        Array2D.set a (Position.row p) (Position.column p) v
+
+    let rowColumnIndices a =
+        seq {
+            for r in 0 .. Array2D.length1 a - 1 do
+                for c in 0 .. Array2D.length2 a - 1 do
+                    yield r, c
+        }
+
+    let toStrings a =
+        seq {
+            for r in 0 .. Array2D.length1 a - 1 do
+                yield String a.[r, 0..]
+        }
+
+    let transpose a =
+        let rows = Array2D.length1 a
+        let cols = Array2D.length2 a
+        let aT = Array2D.create cols rows (Array2D.get a 0 0)
+
+        for r in 0 .. rows - 1 do
+            for c in 0 .. cols - 1 do
+                Array2D.set aT c r (Array2D.get a r c)
+
+        aT
+
+    let count a predicate =
+        rowColumnIndices a
+        |> Seq.fold (fun acc (r, c) -> if predicate (Array2D.get a r c) then acc + 1 else acc) 0
+
+
 type Direction =
     | North
     | East
@@ -159,7 +174,7 @@ type Direction =
         | East -> { p with Column = p.Column + n }
         | South -> { p with Row = p.Row + n }
         | West -> { p with Column = p.Column - n }
-    
+
     static member opposite d =
         match d with
         | North -> South
@@ -295,6 +310,11 @@ module Grid =
 
     let indexOf grid (pos: Position.t) = pos.Row * grid.Columns + pos.Column
 
+    let toArray empty grid =
+        let a = Array2D.create grid.Rows grid.Columns empty
+        grid.Table |> Map.iter (fun p v -> Array2D.setPos a p v)
+        a
+
 
 module List =
     let print list =
@@ -352,6 +372,17 @@ module List =
 
         Grid.create rows columns table
 
+    let toArray empty mapper list =
+        let rows = List.length list
+        let columns = list |> List.map Seq.length |> List.max
+        let a = Array2D.create rows columns empty
+
+        list
+        |> List.map (Seq.map mapper >> Seq.toList)
+        |> List.iteri (fun r xs -> xs |> List.iteri (fun c x -> Array2D.set a r c x))
+
+        a
+
     let permutations list =
         let rec inserts e =
             function
@@ -361,15 +392,16 @@ module List =
         List.fold (fun accum x -> List.collect (inserts x) accum) [ [] ] list
 
     let selfPairs list =
-        let length = List.length list
+        let rec f remaining =
+            match remaining with
+            | [] -> Seq.empty
+            | x :: xs ->
+                seq {
+                    yield! xs |> Seq.map (fun y -> x, y)
+                    yield! f xs
+                }
 
-        seq {
-            for i in 0 .. length - 1 do
-                let x = list.[i]
-
-                for j in i + 1 .. length - 1 do
-                    x, list[j]
-        }
+        f list
 
 module String =
     let split (separator: String) (string: String) = string.Split separator |> Array.toList
